@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>賽局理論評估工具</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#0e0f11;--bg2:#161719;--bg3:#1e1f23;
+  --border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.18);
+  --text:#f0ede8;--text2:#9b9890;--text3:#5c5a57;
+  --accent:#c8f060;--accent2:#8be0c8;
+  --danger:#f06060;--warn:#f0b860;--blue:#60a8f0;
+  --mono:'DM Mono',monospace;--serif:'DM Serif Display',serif;--sans:'Noto Sans TC',sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;overflow:hidden;}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-weight:300;}
+
+/* HEADER */
+header{
+  height:56px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 2rem;border-bottom:1px solid var(--border);
+  background:rgba(14,15,17,0.95);backdrop-filter:blur(12px);
+  position:fixed;top:0;left:0;right:0;z-index:200;
+}
+.logo{font-family:var(--serif);font-size:1.1rem;color:var(--text);}
+.logo span{color:var(--accent);}
+.step-indicator{font-family:var(--mono);font-size:11px;color:var(--text3);display:flex;align-items:center;gap:6px;}
+.si-cur{color:var(--accent);font-size:13px;font-weight:500;}
+
+/* DOTS BAR */
+.dots-bar{
+  position:fixed;top:56px;left:0;right:0;z-index:190;
+  background:rgba(14,15,17,0.92);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--border);height:44px;
+  display:flex;align-items:center;justify-content:center;
+  padding:0 1rem;overflow-x:auto;gap:0;
+}
+.dots-bar::-webkit-scrollbar{height:0;}
+.dot-step{
+  display:flex;align-items:center;gap:6px;padding:5px 10px;
+  border-radius:7px;cursor:pointer;transition:background 0.15s;
+  font-family:var(--mono);font-size:10px;letter-spacing:0.05em;
+  color:var(--text3);white-space:nowrap;
+}
+.dot-step:hover{background:var(--bg3);}
+.dot-step.active{color:var(--text);}
+.dot-step.done{color:var(--accent2);}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--border2);transition:background 0.3s,box-shadow 0.3s;flex-shrink:0;}
+.dot-step.active .dot{background:var(--accent);box-shadow:0 0 0 3px rgba(200,240,96,0.2);}
+.dot-step.done .dot{background:var(--accent2);}
+.da{color:var(--text3);font-size:9px;padding:0 1px;flex-shrink:0;}
+
+/* WIZARD */
+.wizard{position:fixed;top:100px;left:0;right:0;bottom:0;overflow:hidden;}
+
+/* PAGES */
+.sp{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  opacity:0;pointer-events:none;
+  transform:translateX(56px);
+  transition:opacity 0.32s cubic-bezier(.4,0,.2,1),transform 0.32s cubic-bezier(.4,0,.2,1);
+}
+.sp.active{opacity:1;pointer-events:all;transform:translateX(0);}
+.sp.xl{opacity:0;transform:translateX(-56px);}
+
+/* SCROLL BODY */
+.sb{
+  flex:1;overflow-y:auto;padding:2rem 1.5rem 1rem;
+  max-width:680px;width:100%;margin:0 auto;
+}
+.sb::-webkit-scrollbar{width:4px;}
+.sb::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px;}
+
+/* STEP HEADER */
+.s-tag{
+  font-family:var(--mono);font-size:10px;letter-spacing:0.12em;
+  color:var(--accent);border:1px solid rgba(200,240,96,0.25);
+  background:rgba(200,240,96,0.06);border-radius:20px;
+  padding:3px 12px;display:inline-block;margin-bottom:1rem;
+}
+.s-title{font-family:var(--serif);font-size:clamp(1.7rem,4vw,2.4rem);font-style:italic;line-height:1.15;margin-bottom:0.6rem;}
+.s-desc{font-size:14px;color:var(--text2);line-height:1.7;margin-bottom:1.75rem;border-left:2px solid var(--border2);padding-left:14px;}
+
+/* FORMS */
+label{font-size:12px;color:var(--text2);display:block;margin-bottom:6px;letter-spacing:0.03em;}
+input[type=text],input[type=number],input[type=date],select,textarea{
+  width:100%;background:var(--bg3);border:1px solid var(--border);
+  border-radius:8px;padding:10px 13px;font-size:14px;
+  font-family:var(--sans);font-weight:400;color:var(--text);
+  outline:none;transition:border-color 0.15s;-webkit-appearance:none;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--accent2);}
+select{cursor:pointer;}
+textarea{resize:vertical;min-height:80px;line-height:1.6;}
+.field{margin-bottom:16px;}
+.r2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.r3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+@media(max-width:560px){.r2,.r3{grid-template-columns:1fr;}}
+
+/* HINT */
+.hint{
+  background:rgba(96,168,240,0.05);border:1px solid rgba(96,168,240,0.15);
+  border-radius:8px;padding:10px 14px;margin-bottom:1.25rem;
+  font-size:12px;color:var(--blue);line-height:1.6;display:flex;gap:10px;
+}
+
+/* MATRIX */
+.mwrap{overflow-x:auto;margin-bottom:12px;}
+.mgrid{display:grid;gap:5px;min-width:260px;}
+.mc{border-radius:8px;padding:7px 5px;text-align:center;min-height:40px;display:flex;align-items:center;justify-content:center;}
+.mch{background:var(--bg3);font-size:10px;color:var(--text3);font-family:var(--mono);}
+.mci{background:var(--bg);border:1px solid var(--border);gap:4px;transition:border-color 0.2s,background 0.2s;}
+.mci.nash{background:rgba(139,224,200,0.08);border-color:rgba(139,224,200,0.35);}
+.mci input{border:none;background:transparent;text-align:center;width:44%;font-size:13px;font-family:var(--mono);outline:none;padding:0 2px;}
+.mci input:first-child{color:var(--accent);}
+.mci input:last-child{color:var(--warn);}
+.sep{color:var(--text3);font-size:11px;}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-family:var(--mono);font-size:10px;color:var(--text3);margin-bottom:10px;}
+.ld{width:9px;height:9px;border-radius:2px;display:inline-block;margin-right:4px;vertical-align:middle;}
+
+/* NASH */
+.nash-box{
+  background:var(--bg3);border:1px solid var(--border);border-radius:8px;
+  padding:11px 14px;margin-top:10px;font-size:12px;color:var(--text2);
+  font-family:var(--mono);min-height:40px;line-height:1.6;
+}
+.nf{color:var(--accent2);}.nn{color:var(--danger);}
+.np{display:inline-block;background:rgba(139,224,200,0.1);border:1px solid rgba(139,224,200,0.25);border-radius:20px;padding:2px 9px;margin:2px;font-size:10px;color:var(--accent2);}
+
+/* RISK */
+.rr{display:flex;align-items:center;gap:12px;margin-bottom:10px;}
+.rl{font-size:11px;color:var(--text3);font-family:var(--mono);width:66px;flex-shrink:0;}
+.rt{flex:1;height:4px;background:var(--bg3);border-radius:4px;overflow:hidden;}
+.rf{height:100%;border-radius:4px;transition:width 0.4s cubic-bezier(.4,0,.2,1);}
+.rv{font-size:12px;font-family:var(--mono);min-width:36px;text-align:right;color:var(--text2);}
+.fg{background:var(--accent);}.fm{background:var(--warn);}.fb{background:var(--danger);}
+
+/* TAGS */
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+.tag{font-size:11px;font-family:var(--mono);padding:3px 10px;border-radius:20px;border:1px solid;}
+.tg{border-color:rgba(200,240,96,0.3);color:var(--accent);background:rgba(200,240,96,0.06);}
+.tt{border-color:rgba(139,224,200,0.3);color:var(--accent2);background:rgba(139,224,200,0.06);}
+.tw{border-color:rgba(240,184,96,0.3);color:var(--warn);background:rgba(240,184,96,0.06);}
+.tr{border-color:rgba(240,96,96,0.3);color:var(--danger);background:rgba(240,96,96,0.06);}
+.tb{border-color:rgba(96,168,240,0.3);color:var(--blue);background:rgba(96,168,240,0.06);}
+
+/* EV */
+.ev-box{background:var(--bg3);border-radius:10px;padding:1rem 1.25rem;margin-top:1rem;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+.ev-s{text-align:center;}
+.ev-n{font-family:var(--mono);font-size:1.4rem;font-weight:500;}
+.ev-l{font-size:10px;color:var(--text3);margin-top:4px;font-family:var(--mono);}
+
+/* SCENARIO */
+.sci{display:grid;grid-template-columns:1fr 110px 110px;gap:10px;margin-bottom:10px;align-items:end;}
+@media(max-width:500px){.sci{grid-template-columns:1fr 1fr;}.sci .field:first-child{grid-column:1/-1;}}
+
+/* REVIEW GRID */
+.rgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1rem;}
+@media(max-width:500px){.rgrid{grid-template-columns:1fr;}}
+.rc{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
+.rcl{font-family:var(--mono);font-size:10px;color:var(--text3);letter-spacing:0.08em;margin-bottom:6px;}
+.rcv{font-size:13px;color:var(--text);line-height:1.5;}
+.rcv.ac{color:var(--accent);font-family:var(--mono);font-size:1.1rem;font-weight:500;}
+.rcv.tc{color:var(--accent2);}
+
+/* REPORT */
+.report{background:var(--bg3);border:1px solid var(--border2);border-radius:10px;padding:1.5rem;margin-top:1.25rem;font-family:var(--mono);font-size:13px;line-height:2;}
+.report-row{display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding:5px 0;}
+.report-row:last-child{border-bottom:none;}
+.rkey{color:var(--text3);}.rval{color:var(--text);text-align:right;max-width:55%;}
+.rhead{font-family:var(--serif);font-size:1.1rem;font-style:italic;margin-bottom:1rem;color:var(--accent);}
+
+/* WELCOME */
+.wc{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100%;padding:2rem;text-align:center;}
+.wi{width:64px;height:64px;border-radius:50%;background:rgba(200,240,96,0.1);border:1px solid rgba(200,240,96,0.25);display:flex;align-items:center;justify-content:center;font-size:26px;margin:0 auto 1.5rem;}
+.wt{font-family:var(--serif);font-size:clamp(2rem,5vw,3rem);font-style:italic;margin-bottom:0.75rem;}
+.ws{font-size:14px;color:var(--text2);line-height:1.7;max-width:420px;margin:0 auto 2rem;}
+.wg{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:480px;width:100%;margin:0 auto 2rem;}
+@media(max-width:480px){.wg{grid-template-columns:1fr 1fr;}}
+.wgi{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:12px 10px;text-align:center;}
+.wgn{font-family:var(--mono);font-size:10px;color:var(--accent);margin-bottom:6px;}
+.wgl{font-size:12px;color:var(--text2);line-height:1.4;}
+
+/* FOOTER NAV */
+.sfooter{flex-shrink:0;padding:1rem 1.5rem;border-top:1px solid var(--border);background:var(--bg);display:flex;}
+.sfi{max-width:680px;width:100%;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+
+/* BUTTONS */
+.btn{font-family:var(--sans);font-size:13px;font-weight:400;padding:9px 20px;border-radius:8px;cursor:pointer;border:1px solid var(--border2);background:transparent;color:var(--text2);transition:all 0.15s;white-space:nowrap;}
+.btn:hover{background:var(--bg3);color:var(--text);}
+.btn-a{background:var(--accent);color:#111;border-color:var(--accent);font-weight:500;}
+.btn-a:hover{background:#d4f470;border-color:#d4f470;color:#000;}
+.btn-g{border-color:transparent;color:var(--text3);}
+.btn-g:hover{background:var(--bg3);color:var(--text2);border-color:var(--border);}
+.btn-t{border-color:rgba(139,224,200,0.35);color:var(--accent2);}
+.btn-t:hover{background:rgba(139,224,200,0.08);}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:1.25rem;}
+
+/* GUIDED Q&A */
+.qa-wrap{display:flex;flex-direction:column;gap:0;}
+.qa-item{
+  display:none;
+  animation:fu 0.3s ease both;
+}
+.qa-item.qa-show{display:block;}
+.qa-item.qa-done{display:block;}
+
+/* question card */
+.qa-card{
+  background:var(--bg2);border:1px solid var(--border);border-radius:14px;
+  padding:1.5rem;margin-bottom:12px;position:relative;
+  transition:border-color 0.2s;
+}
+.qa-card.active{border-color:var(--border2);}
+.qa-card.filled{border-color:rgba(139,224,200,0.25);background:rgba(139,224,200,0.03);}
+
+/* question number + label */
+.qa-num{
+  font-family:var(--mono);font-size:10px;letter-spacing:0.1em;
+  color:var(--text3);margin-bottom:10px;display:flex;align-items:center;gap:8px;
+}
+.qa-num-badge{
+  width:20px;height:20px;border-radius:50%;border:1px solid var(--border2);
+  display:flex;align-items:center;justify-content:center;
+  font-size:9px;color:var(--text3);flex-shrink:0;
+}
+.qa-num-badge.done-badge{background:rgba(139,224,200,0.15);border-color:rgba(139,224,200,0.4);color:var(--accent2);}
+
+/* question text */
+.qa-q{font-size:17px;color:var(--text);font-weight:500;line-height:1.45;margin-bottom:8px;}
+.qa-why{font-size:12px;line-height:1.6;margin-bottom:14px;padding:7px 11px;background:transparent;border-radius:0;border:none;border-left:2px solid rgba(96,168,240,0.35);color:var(--text3);}
+.qa-why-label{color:var(--blue);font-family:var(--mono);font-size:10px;letter-spacing:0.08em;margin-right:2px;}
+.qa-input-divider{display:flex;align-items:center;gap:10px;margin:14px 0 12px;}
+.qa-input-divider::before{content:'請填寫';font-family:var(--mono);font-size:10px;letter-spacing:0.1em;color:var(--accent);white-space:nowrap;padding:2px 8px;border:1px solid rgba(200,240,96,0.3);border-radius:20px;background:rgba(200,240,96,0.06);}
+.qa-input-divider::after{content:'';flex:1;height:1px;background:var(--border);}
+
+/* example chips */
+.qa-examples{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}
+.qa-ex{
+  font-size:11px;font-family:var(--mono);padding:4px 10px;border-radius:20px;
+  border:1px solid var(--border2);color:var(--text3);cursor:pointer;
+  transition:all 0.15s;background:transparent;
+}
+.qa-ex:hover{border-color:var(--accent2);color:var(--accent2);background:rgba(139,224,200,0.06);}
+
+/* answered summary */
+.qa-answered{
+  display:none;font-size:13px;color:var(--accent2);
+  font-family:var(--mono);margin-top:8px;cursor:pointer;
+  padding:6px 10px;background:rgba(139,224,200,0.05);border-radius:7px;
+}
+.qa-item.qa-done .qa-answered{display:flex;align-items:center;gap:8px;}
+.qa-item.qa-done .qa-input-area{display:none;}
+.qa-edit-btn{font-size:10px;color:var(--text3);margin-left:auto;text-decoration:underline;}
+
+/* progress track */
+.qa-progress{display:flex;align-items:center;gap:6px;margin-bottom:1.5rem;}
+.qp-bar{flex:1;height:3px;background:var(--bg3);border-radius:3px;overflow:hidden;}
+.qp-fill{height:100%;background:var(--accent);border-radius:3px;transition:width 0.4s cubic-bezier(.4,0,.2,1);}
+.qp-label{font-family:var(--mono);font-size:10px;color:var(--text3);white-space:nowrap;}
+
+/* next-q button */
+.qa-next{
+  margin-top:12px;font-family:var(--sans);font-size:13px;
+  padding:8px 18px;border-radius:8px;cursor:pointer;
+  border:1px solid rgba(200,240,96,0.4);background:rgba(200,240,96,0.08);
+  color:var(--accent);transition:all 0.15s;
+}
+.qa-next:hover{background:rgba(200,240,96,0.15);}
+
+/* CONTEXT BLOCKS (kept for compatibility) */
+.ctx-block{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:1.25rem;margin-bottom:1rem;}
+.ctx-block-title{font-family:var(--mono);font-size:11px;letter-spacing:0.08em;color:var(--text3);margin-bottom:1rem;display:flex;align-items:center;gap:8px;}
+.ctx-block-title::after{content:'';flex:1;height:1px;background:var(--border);}
+.field-hint{font-size:11px;color:var(--text3);margin-top:5px;line-height:1.5;}
+
+/* COMPARISON TABLE */
+.ctx-table{border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+.ct-row{display:grid;grid-template-columns:130px 1fr 1fr;border-bottom:1px solid var(--border);}
+.ct-row:last-child{border-bottom:none;}
+.ct-head{background:var(--bg3);}
+.ct-head>div{font-family:var(--mono);font-size:10px;letter-spacing:0.06em;color:var(--text3);padding:8px 12px;}
+.ct-row>div{padding:6px 8px;display:flex;align-items:center;}
+.ct-label{font-size:12px;color:var(--text2);padding:8px 12px !important;border-right:1px solid var(--border);background:rgba(255,255,255,0.02);}
+.ct-input{background:transparent;border:none;border-radius:0;padding:4px 6px;font-size:13px;width:100%;}
+.ct-input:focus{border:none;outline:none;background:rgba(139,224,200,0.05);}
+select.ct-input{-webkit-appearance:auto;}
+
+
+@keyframes fu{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+.a0{animation:fu 0.35s ease both;}
+.a1{animation:fu 0.35s 0.05s ease both;}
+.a2{animation:fu 0.35s 0.1s ease both;}
+.a3{animation:fu 0.35s 0.15s ease both;}
+.a4{animation:fu 0.35s 0.2s ease both;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">GT<span>.</span>Eval</div>
+  <div class="step-indicator">
+    <span id="hdr-step" class="si-cur">歡迎</span>
+    <span style="color:var(--text3)">/</span>
+    <span>6 步驟</span>
+  </div>
+</header>
+
+<div class="dots-bar">
+  <div class="dot-step active" id="dp0" onclick="gS(0)"><span class="dot"></span>開始</div>
+  <span class="da">›</span>
+  <div class="dot-step" id="dp1" onclick="gS(1)"><span class="dot"></span>基本資訊</div>
+  <span class="da">›</span>
+  <div class="dot-step" id="dp2" onclick="gS(2)"><span class="dot"></span>參與者</div>
+  <span class="da">›</span>
+  <div class="dot-step" id="dp3" onclick="gS(3)"><span class="dot"></span>策略矩陣</div>
+  <span class="da">›</span>
+  <div class="dot-step" id="dp4" onclick="gS(4)"><span class="dot"></span>風險評估</div>
+  <span class="da">›</span>
+  <div class="dot-step" id="dp5" onclick="gS(5)"><span class="dot"></span>情境模擬</div>
+  <span class="da">›</span>
+  <div class="dot-step" id="dp6" onclick="gS(6)"><span class="dot"></span>摘要報告</div>
+</div>
+
+<div class="wizard">
+
+<!-- STEP 0: WELCOME -->
+<div class="sp active" id="step0">
+  <div class="sb">
+    <div class="wc">
+      <div class="wi a0">♟</div>
+      <div class="wt a1">賽局理論<br>評估工具</div>
+      <div class="ws a2">透過系統化的賽局框架，協助你分析決策情境、評估策略風險與報酬，找出最佳決策路徑。</div>
+      <div class="wg a3">
+        <div class="wgi"><div class="wgn">01</div><div class="wgl">基本資訊<br>情境描述</div></div>
+        <div class="wgi"><div class="wgn">02</div><div class="wgl">參與者<br>策略設定</div></div>
+        <div class="wgi"><div class="wgn">03</div><div class="wgl">策略矩陣<br>納許均衡</div></div>
+        <div class="wgi"><div class="wgn">04</div><div class="wgl">風險與<br>報酬評估</div></div>
+        <div class="wgi"><div class="wgn">05</div><div class="wgl">情境模擬<br>期望報酬</div></div>
+        <div class="wgi"><div class="wgn">06</div><div class="wgl">摘要報告<br>匯出</div></div>
+      </div>
+      <button class="btn btn-a a4" style="padding:12px 40px;font-size:15px;" onclick="gS(1)">開始評估 →</button>
+    </div>
+  </div>
+  <div class="sfooter"><div class="sfi" style="justify-content:flex-end;">
+    <button class="btn btn-a" onclick="gS(1)">開始評估 →</button>
+  </div></div>
+</div>
+
+<!-- STEP 1: 決策情境引導 -->
+<div class="sp" id="step1">
+  <div class="sb">
+    <div class="s-tag">步驟 1 / 6</div>
+    <div class="s-title">決策情境描述</div>
+    <div class="s-desc">我會一題一題引導你，每個問題都有說明和範例，不需要對賽局理論有任何了解，照實回答即可。</div>
+
+    <!-- Progress -->
+    <div class="qa-progress">
+      <div class="qp-bar"><div class="qp-fill" id="qa-fill" style="width:0%"></div></div>
+      <span class="qp-label" id="qa-plabel">0 / 7 完成</span>
+    </div>
+
+    <div class="qa-wrap" id="qa-wrap">
+
+      <!-- Q1: 專案名稱 + 日期 -->
+      <div class="qa-item qa-show" id="qa1">
+        <div class="qa-card active" id="qac1">
+          <div class="qa-num"><span class="qa-num-badge" id="qab1">1</span>基本識別</div>
+          <div class="qa-input-area">
+            <div class="qa-q">這次評估的名稱與日期是？</div>
+            <div class="qa-why"><span class="qa-why-label">為什麼問這題　</span>幫助你和同事快速識別這份評估是針對哪個案子、哪個時間點做的決策。</div>
+            <div class="qa-input-divider"></div>
+<div class="r2<div class="r2 field">
+              <div><label>評估名稱</label><input type="text" id="proj-name" placeholder="例：2024 Q4 供應商合約談判" oninput="qaCheck()"></div>
+              <div><label>評估日期</label><input type="date" id="proj-date" onchange="qaCheck()"></div>
+            </div>
+            <button class="qa-next" onclick="qaNext(1)">確認，繼續下一題 →</button>
+          </div>
+          <div class="qa-answered" onclick="qaEdit(1)">
+            <span id="qa1-summary">—</span>
+            <span class="qa-edit-btn">修改</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Q2: 談判對象 -->
+      <div class="qa-item" id="qa2">
+        <div class="qa-card" id="qac2">
+          <div class="qa-num"><span class="qa-num-badge" id="qab2">2</span>談判雙方</div>
+          <div class="qa-input-area">
+            <div class="qa-q">這次談判 / 合作的雙方是誰？</div>
+            <div class="qa-why"><span class="qa-why-label">為什麼問這題　</span>在賽局理論裡，我們把決策的兩方稱為「參與者」。通常是你的公司 vs 對方公司或部門。</div>
+            <div class="qa-input-divider"></div>
+<div class="qa-examples<div class="qa-examples">
+              <span class="qa-ex" onclick="fillEx('pname-a','我方公司');fillEx('pname-b','供應商')">我方 vs 供應商</span>
+              <span class="qa-ex" onclick="fillEx('pname-a','我方公司');fillEx('pname-b','策略夥伴')">我方 vs 策略夥伴</span>
+              <span class="qa-ex" onclick="fillEx('pname-a','採購部門');fillEx('pname-b','外部廠商')">採購 vs 廠商</span>
+            </div>
+            <div class="qa-input-divider"></div>
+            <div class="r2 field">
+              <div><label>我方（你/你們公司）</label><input type="text" id="pname-a" placeholder="例：我方公司" oninput="qaCheck()"></div>
+              <div><label>對方</label><input type="text" id="pname-b" placeholder="例：供應商 X" oninput="qaCheck()"></div>
+            </div>
+            <button class="qa-next" onclick="qaNext(2)">確認，繼續下一題 →</button>
+          </div>
+          <div class="qa-answered" onclick="qaEdit(2)">
+            <span id="qa2-summary">—</span>
+            <span class="qa-edit-btn">修改</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Q3: 談判主題 -->
+      <div class="qa-item" id="qa3">
+        <div class="qa-card" id="qac3">
+          <div class="qa-num"><span class="qa-num-badge" id="qab3">3</span>談判核心</div>
+          <div class="qa-input-area">
+            <div class="qa-q">這次談判 / 合作的核心議題是什麼？</div>
+            <div class="qa-why"><span class="qa-why-label">為什麼問這題　</span>用一句話說清楚「我們在談什麼」，這會成為整份評估的主軸，幫助後面聚焦在最關鍵的決策點。</div>
+            <div class="qa-input-divider"></div>
+<div class="qa-examples<div class="qa-examples">
+              <span class="qa-ex" onclick="fillEx('ctx-action','重新議定年度採購合約的價格與數量條件')">採購合約議定</span>
+              <span class="qa-ex" onclick="fillEx('ctx-action','與策略夥伴談判共同品牌合作的利潤分配比例')">合作利潤分配</span>
+              <span class="qa-ex" onclick="fillEx('ctx-action','與供應商談判獨家供貨協議與交期保障')">獨家供貨協議</span>
+            </div>
+            <div class="qa-input-divider"></div>
+            <div class="field">
+              <label>談判核心議題</label>
+              <input type="text" id="ctx-action" placeholder="例：重新議定年度採購合約的價格與數量條件" oninput="qaCheck()">
+              <div class="field-hint">填一句話即可，描述你們正在談什麼</div>
+            </div>
+            <button class="qa-next" onclick="qaNext(3)">確認，繼續下一題 →</button>
+          </div>
+          <div class="qa-answered" onclick="qaEdit(3)">
+            <span id="qa3-summary">—</span>
+            <span class="qa-edit-btn">修改</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Q4: 觸發原因 -->
+      <div class="qa-item" id="qa4">
+        <div class="qa-card" id="qac4">
+          <div class="qa-num"><span class="qa-num-badge" id="qab4">4</span>背景與動機</div>
+          <div class="qa-input-area">
+            <div class="qa-q">是什麼讓你們需要現在進行這場談判？</div>
+            <div class="qa-why"><span class="qa-why-label">為什麼問這題　</span>了解觸發原因，可以幫助判斷雙方的談判籌碼和急迫性。誰更需要這筆合作，誰的底線就越低。</div>
+            <div class="qa-input-divider"></div>
+<div class="qa-examples<div class="qa-examples">
+              <span class="qa-ex" onclick="fillEx('ctx-trigger','現有合約年底到期，需要續約或重議條件')">合約即將到期</span>
+              <span class="qa-ex" onclick="fillEx('ctx-trigger','對方要求漲價 15%，我方需要談判控制成本')">對方要求漲價</span>
+              <span class="qa-ex" onclick="fillEx('ctx-trigger','市場出現新供應商，我方有更多選擇空間')">出現替代選項</span>
+            </div>
+            <div class="qa-input-divider"></div>
+            <div class="field">
+              <label>觸發這次談判的原因</label>
+              <textarea id="ctx-trigger" placeholder="例：現有合約年底到期，且對方已暗示希望調漲 15%…" style="min-height:72px;" oninput="qaCheck()"></textarea>
+            </div>
+            <button class="qa-next" onclick="qaNext(4)">確認，繼續下一題 →</button>
+          </div>
+          <div class="qa-answered" onclick="qaEdit(4)">
+            <span id="qa4-summary">—</span>
+            <span class="qa-edit-btn">修改</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Q5: 雙方籌碼 -->
+      <div class="qa-item" id="qa5">
+        <div class="qa-card" id="qac5">
+          <div class="qa-num"><span class="qa-num-badge" id="qab5">5</span>雙方籌碼</div>
+          <div class="qa-input-area">
+            <div class="qa-q">雙方各自有什麼談判籌碼或優勢？</div>
+            <div class="qa-why"><span class="qa-why-label">為什麼問這題　</span>籌碼越強，對方越需要你的人越有主導權。這直接影響後面策略矩陣裡的報酬設定。</div>
+            <div class="qa-input-divider"></div>
+<div class="ctx-table<div class="ctx-table" style="margin-bottom:12px;">
+              <div class="ct-row ct-head">
+                <div>評估面向</div>
+                <div id="ct-head-a">我方</div>
+                <div id="ct-head-b">對方</div>
+              </div>
+              <div class="ct-row">
+                <div class="ct-label">主要籌碼</div>
+                <div><input type="text" class="ct-input" id="adv-a" placeholder="例：有替代供應商可選"></div>
+                <div><input type="text" class="ct-input" id="adv-b" placeholder="例：獨家技術或專利"></div>
+              </div>
+              <div class="ct-row">
+                <div class="ct-label">主要弱點</div>
+                <div><input type="text" class="ct-input" id="dis-a" placeholder="例：換供應商轉換成本高"></div>
+                <div><input type="text" class="ct-input" id="dis-b" placeholder="例：依賴我方訂單量大"></div>
+              </div>
+              <div class="ct-row">
+                <div class="ct-label">談判急迫性</div>
+                <div>
+                  <select class="ct-input" id="flex-a">
+                    <option>高（急需達成協議）</option>
+                    <option selected>中（有一定彈性）</option>
+                    <option>低（可等待或放棄）</option>
+                  </select>
+                </div>
+                <div>
+                  <select class="ct-input" id="flex-b">
+                    <option>高（急需達成協議）</option>
+                    <option selected>中（有一定彈性）</option>
+                    <option>低（可等待或放棄）</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <button class="qa-next" onclick="qaNext(5)">確認，繼續下一題 →</button>
+          </div>
+          <div class="qa-answered" onclick="qaEdit(5)">
+            <span id="qa5-summary">—</span>
+            <span class="qa-edit-btn">修改</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Q6: 底線與紅線 -->
+      <div class="qa-item" id="qa6">
+        <div class="qa-card" id="qac6">
+          <div class="qa-num"><span class="qa-num-badge" id="qab6">6</span>底線與紅線</div>
+          <div class="qa-input-area">
+            <div class="qa-q">你方能接受的最差結果是什麼？有什麼絕對不能妥協的條件？</div>
+            <div class="qa-why"><span class="qa-why-label">為什麼問這題　</span>在賽局理論中，底線（BATNA）決定了你的談判空間。知道最壞能接受什麼，才能判斷什麼時候該讓步、什麼時候該走人。</div>
+            <div class="qa-input-divider"></div>
+<div class="qa-examples<div class="qa-examples">
+              <span class="qa-ex" onclick="fillEx('ctx-constraints','價格漲幅不能超過 8%，且付款條件不能縮短至 30 天以下')">價格上限</span>
+              <span class="qa-ex" onclick="fillEx('ctx-constraints','合約期限至少 2 年，且需有年度重議條款')">合約期限</span>
+              <span class="qa-ex" onclick="fillEx('ctx-constraints','利潤分配不能低於 40%，否則寧可不合作')">利潤下限</span>
+            </div>
+            <div class="qa-input-divider"></div>
+            <div class="field">
+              <label>我方的底線 / 紅線條件</label>
+              <textarea id="ctx-constraints" placeholder="例：採購價漲幅不能超過 8%；若對方堅持獨家條款，我方有其他供應商可選…" style="min-height:72px;" oninput="qaCheck()"></textarea>
+            </div>
+            <button class="qa-next" onclick="qaNext(6)">確認，繼續下一題 →</button>
+          </div>
+          <div class="qa-answered" onclick="qaEdit(6)">
+            <span id="qa6-summary">—</span>
+            <span class="qa-edit-btn">修改</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Q7: 成功定義 -->
+      <div class="qa-item" id="qa7">
+        <div class="qa-card" id="qac7">
+          <div class="qa-num"><span class="qa-num-badge" id="qab7">7</span>成功定義</div>
+          <div class="qa-input-area">
+            <div class="qa-q">如果談判結果理想，你希望達到什麼？</div>
+            <div class="qa-why"><span class="qa-why-label">為什麼問這題　</span>明確的成功定義幫助後面設定「報酬」數值，也讓同事在填策略矩陣時有共同的基準。</div>
+            <div class="qa-input-divider"></div>
+<div class="qa-examples<div class="qa-examples">
+              <span class="qa-ex" onclick="fillEx('ctx-success','維持現有價格並鎖定 3 年合約，同時爭取到更好的交期保障')">鎖定長約</span>
+              <span class="qa-ex" onclick="fillEx('ctx-success','雙方利潤 5:5 分配，且保留彈性退出條款')">合理分潤</span>
+              <span class="qa-ex" onclick="fillEx('ctx-success','對方漲價幅度控制在 5% 以內，並取得優先供貨承諾')">控制漲幅</span>
+            </div>
+            <div class="qa-input-divider"></div>
+            <div class="field">
+              <label>理想的談判結果</label>
+              <textarea id="ctx-success" placeholder="例：將採購成本漲幅控制在 5% 以內，同時取得優先供貨承諾與更長的合約期…" style="min-height:72px;" oninput="qaCheck()"></textarea>
+            </div>
+            <div class="field" style="margin-top:8px;">
+              <label>其他補充（選填）</label>
+              <textarea id="proj-desc" placeholder="任何你認為重要但上面沒提到的背景…" style="min-height:52px;"></textarea>
+            </div>
+            <button class="qa-next" onclick="qaNext(7)">完成情境描述 ✓</button>
+          </div>
+          <div class="qa-answered" onclick="qaEdit(7)">
+            <span id="qa7-summary">—</span>
+            <span class="qa-edit-btn">修改</span>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /qa-wrap -->
+
+    <!-- hidden fields for compatibility -->
+    <input type="hidden" id="proj-purpose" value="negotiate">
+    <input type="hidden" id="proj-urgency" value="中">
+    <input type="hidden" id="ctx-action-hidden">
+    <input type="hidden" id="ctx-inaction">
+    <input type="hidden" id="mkt-share-a">
+    <input type="hidden" id="mkt-share-b">
+
+  </div>
+  <div class="sfooter"><div class="sfi">
+    <button class="btn btn-g" onclick="gS(0)">← 返回</button>
+    <button class="btn btn-a" id="step1-next" onclick="gS(2)" style="opacity:0.45;pointer-events:none;">下一步：設定參與者 →</button>
+  </div></div>
+</div>
+
+<!-- STEP 2: 參與者 -->
+<div class="sp" id="step2">
+  <div class="sb">
+    <div class="s-tag">步驟 2 / 6</div>
+    <div class="s-title">參與者與策略</div>
+    <div class="s-desc">設定賽局的兩個主要參與者，並列出雙方可採取的策略選項。策略名稱越具體越好。</div>
+    <div class="hint">💡 參與者 A 通常是你方，參與者 B 是競爭對手或決策相對方。</div>
+    <div class="r2 field">
+      <div><label>參與者 A（己方）</label><input type="text" id="pname-a" value="我方公司"></div>
+      <div><label>參與者 B（對手）</label><input type="text" id="pname-b" value="競爭對手"></div>
+    </div>
+    <div class="r2 field">
+      <div><label>A 的策略數量</label>
+        <select id="strat-a-count" onchange="buildMatrix()">
+          <option value="2">2 種策略</option><option value="3">3 種策略</option>
+        </select>
+      </div>
+      <div><label>B 的策略數量</label>
+        <select id="strat-b-count" onchange="buildMatrix()">
+          <option value="2">2 種策略</option><option value="3">3 種策略</option>
+        </select>
+      </div>
+    </div>
+    <div id="strat-name-inputs"></div>
+  </div>
+  <div class="sfooter"><div class="sfi">
+    <button class="btn btn-g" onclick="gS(1)">← 返回</button>
+    <button class="btn btn-a" onclick="gS(3)">下一步：填入矩陣 →</button>
+  </div></div>
+</div>
+
+<!-- STEP 3: 策略矩陣 -->
+<div class="sp" id="step3">
+  <div class="sb">
+    <div class="s-tag">步驟 3 / 6</div>
+    <div class="s-title">策略矩陣</div>
+    <div class="s-desc">每格輸入雙方策略組合下的報酬。建議用 −10 到 10 的相對分數，左邊（綠）是 A 的報酬，右邊（橘）是 B 的報酬。</div>
+    <div class="legend">
+      <span><span class="ld" style="background:rgba(200,240,96,0.7)"></span>綠 = A 報酬</span>
+      <span><span class="ld" style="background:rgba(240,184,96,0.7)"></span>橘 = B 報酬</span>
+      <span><span class="ld" style="background:rgba(139,224,200,0.3);border:1px solid rgba(139,224,200,0.5)"></span>綠框 = 納許均衡</span>
+    </div>
+    <div class="mwrap"><div class="mgrid" id="matrix"></div></div>
+    <div class="btn-row">
+      <button class="btn btn-t" onclick="calcNash()">計算納許均衡</button>
+      <button class="btn" onclick="resetMatrix()">重設矩陣</button>
+    </div>
+    <div class="nash-box" id="nash-result">填完報酬後，點「計算納許均衡」</div>
+  </div>
+  <div class="sfooter"><div class="sfi">
+    <button class="btn btn-g" onclick="gS(2)">← 返回</button>
+    <button class="btn btn-a" onclick="gS(4)">下一步：風險評估 →</button>
+  </div></div>
+</div>
+
+<!-- STEP 4: 風險評估 -->
+<div class="sp" id="step4">
+  <div class="sb">
+    <div class="s-tag">步驟 4 / 6</div>
+    <div class="s-title">風險與報酬評估</div>
+    <div class="s-desc">整體來看，這個決策的上限與下限是多少？輸入你的風險判斷，系統會自動產生風險標籤。</div>
+    <div class="hint">💡 加權報酬會在步驟 5 填完情境後自動同步更新。</div>
+    <div class="r3 field">
+      <div><label>最大潛在獲益</label><input type="number" id="r-gain" value="8" min="-10" max="10" oninput="updateRisk()"></div>
+      <div><label>最大潛在損失</label><input type="number" id="r-loss" value="-5" min="-10" max="0" oninput="updateRisk()"></div>
+      <div><label>機率加權報酬</label><input type="number" id="r-weighted" value="3" min="-10" max="10" oninput="updateRisk()"></div>
+    </div>
+    <div id="risk-bars" style="margin-bottom:16px;"></div>
+    <div class="r2 field">
+      <div><label>風險容忍度</label>
+        <select id="risk-tol" onchange="updateRisk()">
+          <option>保守（低風險優先）</option>
+          <option selected>中性（平衡考量）</option>
+          <option>積極（高報酬優先）</option>
+        </select>
+      </div>
+      <div><label>策略標籤</label><div id="strategy-tags" class="tags" style="margin-top:6px;"></div></div>
+    </div>
+  </div>
+  <div class="sfooter"><div class="sfi">
+    <button class="btn btn-g" onclick="gS(3)">← 返回</button>
+    <button class="btn btn-a" onclick="gS(5)">下一步：情境模擬 →</button>
+  </div></div>
+</div>
+
+<!-- STEP 5: 情境模擬 -->
+<div class="sp" id="step5">
+  <div class="sb">
+    <div class="s-tag">步驟 5 / 6</div>
+    <div class="s-title">情境模擬</div>
+    <div class="s-desc">列出幾種可能發生的情境並分配機率。三個情境的機率加總應接近 100%，系統會自動計算期望報酬 (EV)。</div>
+    <div id="scenarios-wrap">
+      <div class="sci"><div class="field"><label>情境名稱</label><input type="text" class="s-name" value="最佳情境"></div><div class="field"><label>機率 (%)</label><input type="number" class="s-prob" value="30" min="0" max="100" oninput="calcEV()"></div><div class="field"><label>預期報酬</label><input type="number" class="s-payoff" value="8" min="-10" max="10" oninput="calcEV()"></div></div>
+      <div class="sci"><div class="field"><label>情境名稱</label><input type="text" class="s-name" value="基準情境"></div><div class="field"><label>機率 (%)</label><input type="number" class="s-prob" value="50" min="0" max="100" oninput="calcEV()"></div><div class="field"><label>預期報酬</label><input type="number" class="s-payoff" value="3" min="-10" max="10" oninput="calcEV()"></div></div>
+      <div class="sci"><div class="field"><label>情境名稱</label><input type="text" class="s-name" value="最差情境"></div><div class="field"><label>機率 (%)</label><input type="number" class="s-prob" value="20" min="0" max="100" oninput="calcEV()"></div><div class="field"><label>預期報酬</label><input type="number" class="s-payoff" value="-5" min="-10" max="10" oninput="calcEV()"></div></div>
+    </div>
+    <div class="ev-box" id="ev-box"></div>
+  </div>
+  <div class="sfooter"><div class="sfi">
+    <button class="btn btn-g" onclick="gS(4)">← 返回</button>
+    <button class="btn btn-a" onclick="gS(6)">最後一步：產生報告 →</button>
+  </div></div>
+</div>
+
+<!-- STEP 6: 摘要報告 -->
+<div class="sp" id="step6">
+  <div class="sb">
+    <div class="s-tag">步驟 6 / 6</div>
+    <div class="s-title">評估摘要與報告</div>
+    <div class="s-desc">以下是你的評估摘要。填入決策建議後，可產生完整報告或匯出文字版。</div>
+    <div class="rgrid" id="review-grid"></div>
+    <div class="field"><label>決策建議</label><textarea id="recommendation" placeholder="根據以上分析，建議採取哪個策略方向？理由為何？" style="min-height:100px;"></textarea></div>
+    <div class="btn-row">
+      <button class="btn btn-a" onclick="generateReport()">產生完整摘要報告</button>
+      <button class="btn btn-t" onclick="exportTxt()">匯出文字版 (.txt)</button>
+      <button class="btn" onclick="window.print()">列印 / PDF</button>
+    </div>
+    <div id="final-report" style="margin-top:1rem;"></div>
+  </div>
+  <div class="sfooter"><div class="sfi">
+    <button class="btn btn-g" onclick="gS(5)">← 返回修改</button>
+    <button class="btn btn-t" onclick="exportTxt()">匯出文字版</button>
+  </div></div>
+</div>
+
+</div><!-- /wizard -->
+
+<script>
+const dA=['積極進攻','保守防守','合作協商'];
+const dB=['積極競爭','維持現狀','尋求合作'];
+const labels=['開始','基本資訊','參與者','策略矩陣','風險評估','情境模擬','摘要報告'];
+let payoffs=[];
+let cur=0;
+
+document.getElementById('proj-date').value=new Date().toISOString().split('T')[0];
+
+function gS(n){
+  if(n<0||n>6) return;
+  const cp=document.getElementById('step'+cur);
+  const np=document.getElementById('step'+n);
+  const fwd=n>cur;
+  cp.classList.remove('active');
+  if(fwd){cp.classList.add('xl');setTimeout(()=>cp.classList.remove('xl'),400);}
+  np.style.transform=fwd?'translateX(56px)':'translateX(-56px)';
+  np.offsetHeight;
+  np.classList.add('active');
+  setTimeout(()=>{np.style.transform='';},10);
+  cur=n;
+  updDots();
+  document.getElementById('hdr-step').textContent=labels[n];
+  const sb=np.querySelector('.sb');if(sb) sb.scrollTop=0;
+  if(n===2) renderStratInputs(rows(),cols());
+  if(n===3) buildMatrix();
+  if(n===4) updateRisk();
+  if(n===5) calcEV();
+  if(n===6) refreshReview();
+}
+
+function updDots(){
+  for(let i=0;i<=6;i++){
+    const el=document.getElementById('dp'+i);if(!el) continue;
+    el.classList.remove('active','done');
+    if(i===cur) el.classList.add('active');
+    else if(i<cur) el.classList.add('done');
+  }
+}
+
+function rows(){return parseInt(document.getElementById('strat-a-count').value);}
+function cols(){return parseInt(document.getElementById('strat-b-count').value);}
+
+function buildMatrix(){
+  const r=rows(),c=cols();
+  while(payoffs.length<r) payoffs.push([]);
+  payoffs=payoffs.slice(0,r);
+  const def=[[{a:3,b:1},{a:0,b:4},{a:1,b:2}],[{a:5,b:0},{a:2,b:2},{a:3,b:1}],[{a:1,b:3},{a:4,b:1},{a:2,b:2}]];
+  for(let i=0;i<r;i++){
+    while(payoffs[i].length<c) payoffs[i].push({a:0,b:0});
+    payoffs[i]=payoffs[i].slice(0,c);
+    for(let j=0;j<c;j++) if(!payoffs[i][j].a&&!payoffs[i][j].b&&def[i]&&def[i][j]) payoffs[i][j]={...def[i][j]};
+  }
+  renderStratInputs(r,c);
+  renderMatrix(r,c);
+  document.getElementById('nash-result').innerHTML='填完報酬後，點「計算納許均衡」';
+}
+
+function renderStratInputs(r,c){
+  let h='<div class="r2 field">';
+  h+='<div><label>A 的策略名稱</label>';
+  for(let i=0;i<r;i++) h+=`<input type="text" id="sa-${i}" value="${dA[i]}" placeholder="策略${i+1}" style="margin-bottom:6px" oninput="rfH()">`;
+  h+='</div><div><label>B 的策略名稱</label>';
+  for(let j=0;j<c;j++) h+=`<input type="text" id="sb-${j}" value="${dB[j]}" placeholder="策略${j+1}" style="margin-bottom:6px" oninput="rfH()">`;
+  h+='</div></div>';
+  document.getElementById('strat-name-inputs').innerHTML=h;
+}
+
+function rfH(){
+  for(let i=0;i<rows();i++){const e=document.getElementById('mh-a'+i),n=document.getElementById('sa-'+i);if(e&&n)e.textContent=n.value||'A'+(i+1);}
+  for(let j=0;j<cols();j++){const e=document.getElementById('mh-b'+j),n=document.getElementById('sb-'+j);if(e&&n)e.textContent=n.value||'B'+(j+1);}
+}
+
+function renderMatrix(r,c){
+  const el=document.getElementById('matrix');
+  el.style.gridTemplateColumns=`repeat(${c+1},1fr)`;
+  let h=`<div class="mc mch" style="min-width:70px">A \\ B</div>`;
+  for(let j=0;j<c;j++){const n=document.getElementById('sb-'+j);h+=`<div class="mc mch" id="mh-b${j}" style="min-width:80px">${n?n.value:dB[j]}</div>`;}
+  for(let i=0;i<r;i++){
+    const na=document.getElementById('sa-'+i);
+    h+=`<div class="mc mch" id="mh-a${i}">${na?na.value:dA[i]}</div>`;
+    for(let j=0;j<c;j++){
+      h+=`<div class="mc mci" id="mc-${i}-${j}">
+        <input type="number" id="pa-${i}-${j}" value="${payoffs[i][j].a}" min="-10" max="10" oninput="sy(${i},${j})">
+        <span class="sep">/</span>
+        <input type="number" id="pb-${i}-${j}" value="${payoffs[i][j].b}" min="-10" max="10" oninput="sy(${i},${j})">
+      </div>`;
+    }
+  }
+  el.innerHTML=h;
+}
+
+function sy(i,j){
+  payoffs[i][j]={a:parseFloat(document.getElementById('pa-'+i+'-'+j).value)||0,b:parseFloat(document.getElementById('pb-'+i+'-'+j).value)||0};
+}
+
+function calcNash(){
+  const r=rows(),c=cols();
+  for(let i=0;i<r;i++) for(let j=0;j<c;j++) sy(i,j);
+  const ne=[];
+  for(let i=0;i<r;i++) for(let j=0;j<c;j++){
+    let ab=true,bb=true;
+    for(let i2=0;i2<r;i2++) if(payoffs[i2][j].a>payoffs[i][j].a){ab=false;break;}
+    for(let j2=0;j2<c;j2++) if(payoffs[i][j2].b>payoffs[i][j].b){bb=false;break;}
+    const cell=document.getElementById('mc-'+i+'-'+j);
+    if(cell) cell.classList.remove('nash');
+    if(ab&&bb){ne.push({i,j});if(cell) cell.classList.add('nash');}
+  }
+  const box=document.getElementById('nash-result');
+  if(!ne.length){box.innerHTML='<span class="nn">未找到純策略納許均衡 — 可能需考慮混合策略</span>';}
+  else{
+    let m='<span class="nf">純策略納許均衡：</span> ';
+    ne.forEach(({i,j})=>{
+      const na=document.getElementById('sa-'+i),nb=document.getElementById('sb-'+j);
+      m+=`<span class="np">${na?na.value:'A'+(i+1)} / ${nb?nb.value:'B'+(j+1)} → ${payoffs[i][j].a}, ${payoffs[i][j].b}</span>`;
+    });
+    box.innerHTML=m;
+  }
+}
+
+function resetMatrix(){payoffs=[];buildMatrix();}
+
+function updateRisk(){
+  const g=parseFloat(document.getElementById('r-gain').value)||0;
+  const l=parseFloat(document.getElementById('r-loss').value)||0;
+  const w=parseFloat(document.getElementById('r-weighted').value)||0;
+  const items=[
+    {lb:'最大獲益',v:g,mx:10,cl:g>=6?'fg':g>=3?'fm':'fb',sh:g},
+    {lb:'最大損失',v:Math.abs(l),mx:10,cl:Math.abs(l)>=7?'fb':Math.abs(l)>=4?'fm':'fg',sh:l},
+    {lb:'加權報酬',v:w+10,mx:20,cl:w>=3?'fg':w>=0?'fm':'fb',sh:w},
+  ];
+  let h='';
+  items.forEach(({lb,v,mx,cl,sh})=>{
+    const p=Math.min(100,Math.max(0,Math.round(v/mx*100)));
+    h+=`<div class="rr"><span class="rl">${lb}</span><div class="rt"><div class="rf ${cl}" style="width:${p}%"></div></div><span class="rv">${sh.toFixed(1)}</span></div>`;
+  });
+  document.getElementById('risk-bars').innerHTML=h;
+  const ratio=g/(Math.abs(l)||1);
+  const tags=[];
+  if(ratio>=2) tags.push('<span class="tag tg">高報酬比</span>');
+  else if(ratio>=1) tags.push('<span class="tag tw">中等報酬比</span>');
+  else tags.push('<span class="tag tr">報酬比偏低</span>');
+  if(w>3) tags.push('<span class="tag tg">正期望值</span>');
+  else if(w>0) tags.push('<span class="tag tt">微正報酬</span>');
+  else tags.push('<span class="tag tr">負期望值</span>');
+  const tol=document.getElementById('risk-tol').value;
+  if(tol.includes('積極')) tags.push('<span class="tag tb">積極策略</span>');
+  else if(tol.includes('保守')) tags.push('<span class="tag tw">保守策略</span>');
+  else tags.push('<span class="tag tt">平衡策略</span>');
+  document.getElementById('strategy-tags').innerHTML=tags.join('');
+}
+
+function calcEV(){
+  const probs=[...document.querySelectorAll('.s-prob')].map(e=>parseFloat(e.value)||0);
+  const pays=[...document.querySelectorAll('.s-payoff')].map(e=>parseFloat(e.value)||0);
+  const tot=probs.reduce((a,b)=>a+b,0);
+  let ev=0;probs.forEach((p,i)=>{ev+=p/100*pays[i];});
+  const ok=Math.abs(tot-100)<1;
+  document.getElementById('ev-box').innerHTML=`
+    <div class="ev-s"><div class="ev-n" style="color:${ok?'var(--accent)':'var(--danger)'}">${tot.toFixed(0)}%</div><div class="ev-l">機率總和</div></div>
+    <div class="ev-s"><div class="ev-n" style="color:${ev>=3?'var(--accent)':ev>=0?'var(--warn)':'var(--danger)'}">${ev.toFixed(2)}</div><div class="ev-l">期望報酬 EV</div></div>
+    <div class="ev-s"><div class="ev-n" style="font-size:1rem;color:var(--text2)">${ev>=3?'積極執行':ev>=0?'謹慎推進':'重新評估'}</div><div class="ev-l">建議</div></div>
+  `;
+  const rw=document.getElementById('r-weighted');if(rw) rw.value=ev.toFixed(1);
+}
+
+function refreshReview(){
+  const name=document.getElementById('proj-name').value||'未填寫';
+  const date=document.getElementById('proj-date').value||'—';
+  const purEl=document.getElementById('proj-purpose');
+  const purText=purEl?purEl.options[purEl.selectedIndex].text:'—';
+  const action=document.getElementById('ctx-action').value||'—';
+  const trigger=document.getElementById('ctx-trigger').value||'—';
+  const pa=document.getElementById('pname-a').value||'A';
+  const pb=document.getElementById('pname-b').value||'B';
+  const nash=document.getElementById('nash-result').innerText||'尚未計算';
+  const g=document.getElementById('r-gain').value;
+  const l=document.getElementById('r-loss').value;
+  const evB=document.getElementById('ev-box');
+  const nums=evB?[...evB.querySelectorAll('.ev-n')].map(e=>e.textContent):['—','—','—'];
+  const shareA=document.getElementById('mkt-share-a')?document.getElementById('mkt-share-a').value||'—':'—';
+  const shareB=document.getElementById('mkt-share-b')?document.getElementById('mkt-share-b').value||'—':'—';
+  document.getElementById('review-grid').innerHTML=`
+    <div class="rc"><div class="rcl">專案名稱</div><div class="rcv">${name}</div></div>
+    <div class="rc"><div class="rcl">日期 / 決策類型</div><div class="rcv">${date}<br><span style="color:var(--text3);font-size:11px">${purText}</span></div></div>
+    <div class="rc"><div class="rcl">考慮的行動</div><div class="rcv" style="font-size:12px">${action.substring(0,55)}${action.length>55?'…':''}</div></div>
+    <div class="rc"><div class="rcl">觸發原因</div><div class="rcv" style="font-size:12px">${trigger.substring(0,55)}${trigger.length>55?'…':''}</div></div>
+    <div class="rc"><div class="rcl">參與者 / 市佔</div><div class="rcv">${pa} <span style="color:var(--accent);font-family:var(--mono);font-size:11px">${shareA}</span><br>${pb} <span style="color:var(--warn);font-family:var(--mono);font-size:11px">${shareB}</span></div></div>
+    <div class="rc"><div class="rcl">納許均衡</div><div class="rcv tc" style="font-size:12px">${nash.substring(0,55)}</div></div>
+    <div class="rc"><div class="rcl">風險區間</div><div class="rcv"><span style="color:var(--accent)">${g}</span> <span style="color:var(--text3)">~</span> <span style="color:var(--danger)">${l}</span></div></div>
+    <div class="rc"><div class="rcl">期望報酬 / 建議</div><div class="rcv ac">${nums[1]} <span style="font-size:0.75rem;color:var(--text3)">${nums[2]}</span></div></div>
+  `;
+}
+
+function generateReport(){
+  const name=document.getElementById('proj-name').value||'未命名';
+  const date=document.getElementById('proj-date').value;
+  const action=document.getElementById('ctx-action').value||'—';
+  const trigger=document.getElementById('ctx-trigger').value||'—';
+  const inaction=document.getElementById('ctx-inaction').value||'—';
+  const constraints=document.getElementById('ctx-constraints').value||'—';
+  const success=document.getElementById('ctx-success').value||'—';
+  const desc=document.getElementById('proj-desc').value||'—';
+  const rec=document.getElementById('recommendation').value||'—';
+  const nash=document.getElementById('nash-result').innerText;
+  const g=document.getElementById('r-gain').value,l=document.getElementById('r-loss').value,w=document.getElementById('r-weighted').value;
+  const tol=document.getElementById('risk-tol').value;
+  const shareA=document.getElementById('mkt-share-a').value||'—';
+  const shareB=document.getElementById('mkt-share-b').value||'—';
+  const pa=document.getElementById('pname-a').value||'A';
+  const pb=document.getElementById('pname-b').value||'B';
+  document.getElementById('final-report').innerHTML=`<div class="report">
+    <div class="rhead">${name} — 賽局評估報告</div>
+    <div class="report-row"><span class="rkey">評估日期</span><span class="rval">${date}</span></div>
+    <div class="report-row"><span class="rkey">考慮的行動</span><span class="rval">${action.substring(0,80)}</span></div>
+    <div class="report-row"><span class="rkey">觸發原因</span><span class="rval">${trigger.substring(0,80)}</span></div>
+    <div class="report-row"><span class="rkey">不行動的代價</span><span class="rval">${inaction.substring(0,80)}</span></div>
+    <div class="report-row"><span class="rkey">${pa} 市佔 / ${pb} 市佔</span><span class="rval">${shareA} / ${shareB}</span></div>
+    <div class="report-row"><span class="rkey">限制條件</span><span class="rval">${constraints.substring(0,80)}</span></div>
+    <div class="report-row"><span class="rkey">成功定義</span><span class="rval">${success.substring(0,80)}</span></div>
+    <div class="report-row"><span class="rkey">納許均衡</span><span class="rval">${nash.substring(0,90)}</span></div>
+    <div class="report-row"><span class="rkey">最大獲益 / 損失</span><span class="rval">${g} / ${l}</span></div>
+    <div class="report-row"><span class="rkey">機率加權報酬</span><span class="rval">${w}</span></div>
+    <div class="report-row"><span class="rkey">風險容忍度</span><span class="rval">${tol}</span></div>
+    <div class="report-row"><span class="rkey">決策建議</span><span class="rval">${rec.substring(0,120)}${rec.length>120?'…':''}</span></div>
+  </div>`;
+}
+
+function exportTxt(){
+  const r=rows(),c=cols();
+  for(let i=0;i<r;i++) for(let j=0;j<c;j++) sy(i,j);
+  const name=document.getElementById('proj-name').value||'未命名';
+  let t=`賽局理論評估報告\n${'='.repeat(32)}\n`;
+  t+=`專案：${name}\n日期：${document.getElementById('proj-date').value}\n目的：${document.getElementById('proj-purpose').value}\n\n`;
+  t+=`情境描述：\n${document.getElementById('proj-desc').value||'—'}\n\n策略矩陣：\n`;
+  for(let i=0;i<r;i++) for(let j=0;j<c;j++){
+    const na=document.getElementById('sa-'+i),nb=document.getElementById('sb-'+j);
+    t+=`  (${na?na.value:'A'+(i+1)}, ${nb?nb.value:'B'+(j+1)}) → A=${payoffs[i][j].a}, B=${payoffs[i][j].b}\n`;
+  }
+  t+=`\n納許均衡：${document.getElementById('nash-result').innerText}\n`;
+  t+=`\n風險評估：獲益=${document.getElementById('r-gain').value}，損失=${document.getElementById('r-loss').value}，加權=${document.getElementById('r-weighted').value}\n`;
+  t+=`風險容忍度：${document.getElementById('risk-tol').value}\n\n`;
+  t+=`決策建議：\n${document.getElementById('recommendation').value||'—'}\n`;
+  const blob=new Blob([t],{type:'text/plain;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`賽局評估_${name}.txt`;a.click();
+}
+
+// ── GUIDED Q&A (Step 1) ──
+const QA_TOTAL = 7;
+let qaCompleted = new Set();
+
+function fillEx(id, val){
+  const el = document.getElementById(id);
+  if(el){ el.value = val; el.dispatchEvent(new Event('input')); }
+}
+
+function qaCheck(){
+  // Update "next" button state based on minimum required fields
+  const allDone = qaCompleted.size >= QA_TOTAL;
+  const nextBtn = document.getElementById('step1-next');
+  if(nextBtn){
+    // Enable after at least Q1-Q4 done
+    const minDone = qaCompleted.has(1) && qaCompleted.has(2) && qaCompleted.has(3) && qaCompleted.has(4);
+    nextBtn.style.opacity = minDone ? '1' : '0.45';
+    nextBtn.style.pointerEvents = minDone ? 'auto' : 'none';
+  }
+}
+
+function qaNext(n){
+  // Mark current as done
+  qaCompleted.add(n);
+
+  // Update badge
+  const badge = document.getElementById('qab'+n);
+  if(badge) badge.classList.add('done-badge');
+
+  // Update answered summary
+  updateQaSummary(n);
+
+  // Mark card as filled/done
+  const item = document.getElementById('qa'+n);
+  const card = document.getElementById('qac'+n);
+  if(item) item.classList.add('qa-done');
+  if(card){ card.classList.remove('active'); card.classList.add('filled'); }
+
+  // Show next question
+  if(n < QA_TOTAL){
+    const next = document.getElementById('qa'+(n+1));
+    const nextCard = document.getElementById('qac'+(n+1));
+    if(next){ next.classList.add('qa-show'); }
+    if(nextCard){ nextCard.classList.add('active'); }
+    // Scroll to next
+    setTimeout(()=>{
+      if(next) next.scrollIntoView({behavior:'smooth', block:'nearest'});
+    }, 100);
+  }
+
+  // Update progress
+  updateQaProgress();
+  qaCheck();
+
+  // Sync pname fields to step 2 if Q2
+  if(n === 2){
+    const ctHeadA = document.getElementById('ct-head-a');
+    const ctHeadB = document.getElementById('ct-head-b');
+    const pa = document.getElementById('pname-a').value || '我方';
+    const pb = document.getElementById('pname-b').value || '對方';
+    if(ctHeadA) ctHeadA.textContent = pa;
+    if(ctHeadB) ctHeadB.textContent = pb;
+  }
+}
+
+function qaEdit(n){
+  const item = document.getElementById('qa'+n);
+  const card = document.getElementById('qac'+n);
+  const badge = document.getElementById('qab'+n);
+  if(item){ item.classList.remove('qa-done'); }
+  if(card){ card.classList.add('active'); card.classList.remove('filled'); }
+  if(badge){ badge.classList.remove('done-badge'); }
+  qaCompleted.delete(n);
+  updateQaProgress();
+  qaCheck();
+  setTimeout(()=>{ if(card) card.scrollIntoView({behavior:'smooth', block:'nearest'}); }, 100);
+}
+
+function updateQaSummary(n){
+  const summaryEl = document.getElementById('qa'+n+'-summary');
+  if(!summaryEl) return;
+  let text = '';
+  if(n===1){
+    const name = document.getElementById('proj-name').value||'—';
+    const date = document.getElementById('proj-date').value||'—';
+    text = `${name}　${date}`;
+  } else if(n===2){
+    const a = document.getElementById('pname-a').value||'—';
+    const b = document.getElementById('pname-b').value||'—';
+    text = `${a}  vs  ${b}`;
+  } else if(n===3){
+    const v = document.getElementById('ctx-action').value||'—';
+    text = v.length > 45 ? v.substring(0,45)+'…' : v;
+  } else if(n===4){
+    const v = document.getElementById('ctx-trigger').value||'—';
+    text = v.length > 45 ? v.substring(0,45)+'…' : v;
+  } else if(n===5){
+    const aa = document.getElementById('adv-a').value||'—';
+    const ab = document.getElementById('adv-b').value||'—';
+    text = `我方：${aa}　對方：${ab}`;
+  } else if(n===6){
+    const v = document.getElementById('ctx-constraints').value||'—';
+    text = v.length > 45 ? v.substring(0,45)+'…' : v;
+  } else if(n===7){
+    const v = document.getElementById('ctx-success').value||'—';
+    text = v.length > 45 ? v.substring(0,45)+'…' : v;
+  }
+  summaryEl.textContent = text;
+}
+
+function updateQaProgress(){
+  const pct = Math.round(qaCompleted.size / QA_TOTAL * 100);
+  const fill = document.getElementById('qa-fill');
+  const label = document.getElementById('qa-plabel');
+  if(fill) fill.style.width = pct + '%';
+  if(label) label.textContent = `${qaCompleted.size} / ${QA_TOTAL} 完成`;
+}
+
+buildMatrix();updateRisk();calcEV();updDots();
+</script>
+</body>
+</html>
